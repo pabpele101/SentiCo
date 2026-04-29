@@ -148,86 +148,49 @@ if analyze_btn:
                  for i, r in enumerate(reviews_to_analyze)]
             )
             
-            prompt = f"""You are a senior customer sentiment analyst delivering a paid professional insight report.
-            
-Analyze the following {len(reviews_to_analyze)} customer reviews for {business_name or 'this business'} on {platform}.
-
-ANALYSIS RULES — follow these strictly:
-- 1 and 2 star reviews carry more weight for complaint detection
-- 4 and 5 star reviews carry more weight for praise detection
-- Always quote SPECIFIC words and phrases directly from reviews as evidence
-- Never say vague things like "customers like the food" — name the exact item or aspect
-- If the same complaint appears 3 or more times, flag it as a priority issue
-- Write like a consultant delivering a report a business owner is paying for
-- Be direct, specific, and actionable — no filler sentences
+            prompt = f"""You are a senior customer sentiment analyst. Analyze these {len(reviews_to_analyze)} reviews for {business_name or 'this business'} on {platform}. Be specific, quote directly, name exact items/staff behaviors. Flag any complaint appearing 3+ times as priority.
 
 REVIEWS:
 {review_block}
 
-Return your analysis using EXACTLY these section headers in this exact order:
+Respond with ONLY these sections in order:
 
 ## HEALTH SCORECARD
-- Overall Sentiment Score: [X.X / 10]
-- Positive: [%] | Neutral: [%] | Negative: [%]
-- Net Promoter Proxy: [% of reviews containing recommend/love/always come back language] vs [% containing warn-away/never again/avoid language]
-- Review Velocity Signal: [Increasing / Stable / Declining / Unable to determine] — one sentence explanation
-- Risk Flag: [🟢 GREEN / 🟡 YELLOW / 🔴 RED] — one sentence justification
+- Score: [X.X/10] | Positive: [%] | Neutral: [%] | Negative: [%]
+- Promoter Proxy: [% recommend language] vs [% warn-away language]
+- Velocity: [Increasing/Stable/Declining/Unknown] — one sentence
+- Risk: [🟢 GREEN / 🟡 YELLOW / 🔴 RED] — one sentence
 
 ## EXECUTIVE SUMMARY
-3 sentences max. State the overall experience, the single biggest strength, and the most urgent problem this business must address.
+3 sentences: overall experience, biggest strength, most urgent problem.
 
 ## TOP PRAISE THEMES
-For each theme: name it, explain it specifically, and provide 1-2 direct quote examples from the reviews.
-List top 3-5 themes only. Name specific menu items, staff behaviors, or experiences — never generic statements.
+Top 3-5 only. Each: theme name — specific explanation — one direct quote.
 
 ## TOP COMPLAINT CLUSTERS
-For each complaint: name it, explain how often it appears, assign severity [Low / Medium / High], and provide 1-2 direct quote examples.
-List top 3-5 clusters only.
+Top 3-5 only. Each: complaint name — frequency — severity [Low/Med/High] — one direct quote.
 
 ## OPERATIONAL DAMAGE REPORT
-Title this: "What is costing this business money right now"
-- Problem 1: [quote example] | Severity: [Low/Med/High] | Primary failure category: [Staff / Kitchen / Platform / Facility / Management] | Suggested fix
-- Problem 2: same format
-- Problem 3: same format
-Focus only on operational issues that directly impact revenue, reputation, or retention.
+Top 3 only. Each on one line:
+[Problem] | [quote] | [Low/Med/High] | [Staff/Kitchen/Platform/Facility/Management] | [fix]
 
 ## COMPETITIVE SIGNAL
-- Competitor mentions: list any competitor names mentioned by reviewers
-- Comparison language: any "better than" or "worse than" phrases found in reviews
-- Platform friction: note complaints specific to delivery experience vs dine-in experience
-- If no competitive signals found, say: "No competitive mentions detected in this dataset."
+- Competitors named: [list or "none detected"]
+- Comparison language: [examples or "none detected"]
+- Platform friction: [delivery vs dine-in complaints or "none detected"]
 
 ## NOTABLE KEYWORDS
-- Positive keywords: [list 8-10 specific words or short phrases]
-- Negative keywords: [list 5-8 specific words or short phrases]
+- Positive: [8-10 words]
+- Negative: [5-8 words]
 
 ## TIMING PATTERNS
-Analyze the review dates provided and note:
-- Any spike in negative reviews on specific days or time periods
-- Whether complaints cluster around weekends vs weekdays
-- Any trend over time — is sentiment improving or declining
-- If all dates are unknown, state that clearly and skip the pattern analysis
+Note date spikes, weekend vs weekday clusters, improving or declining trend. If dates unknown, say so in one sentence.
 
 ## RECOMMENDED ACTIONS
-Format each action exactly like this:
-
-[URGENT — fix within 7 days]
-Action title: specific explanation of what to do, why it matters, and how to do it.
-
-[SHORT-TERM — fix within 30 days]
-Action title: specific explanation of what to do, why it matters, and how to do it.
-
-[STRATEGIC — 60 to 90 day improvement]
-Action title: specific explanation of what to do, why it matters, and how to do it.
-
-[QUICK WIN — low effort, high visibility]
-Action title: specific explanation of what to do, why it matters, and how to do it.
-
-## CONFIDENCE NOTES
-- Sample size: [X reviews — sufficient / borderline / insufficient for strong conclusions]
-- Data quality issues: note any missing dates, blank reviews, or rating gaps
-- Confidence level: [High / Medium / Low] — one sentence explanation
-"""
+[URGENT — 7 days] Title: what, why, how.
+[SHORT-TERM — 30 days] Title: what, why, how.
+[STRATEGIC — 60-90 days] Title: what, why, how.
+[QUICK WIN] Title: what, why, how."""
             
             try:
                 client = Groq(api_key=api_key)
@@ -237,8 +200,7 @@ Action title: specific explanation of what to do, why it matters, and how to do 
                     messages=[
                         {
                             "role": "system",
-                            "content": "You are a professional customer sentiment analyst. Always respond with structured, actionable business insights."
-                        },
+                            "content": "You are a senior customer sentiment analyst. Be specific, direct, and quote evidence from reviews."                        },
                         {
                             "role": "user",
                             "content": prompt
