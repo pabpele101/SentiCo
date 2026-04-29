@@ -1,32 +1,35 @@
 import streamlit as st
-import anthropic
 import pandas as pd
 import json
 import plotly.express as px
+from groq import Groq
 
 # ─── Page config ────────────────────────────────────────────────
 st.set_page_config(
     page_title="SentiCo — Sentiment Analyzer",
-    page_icon="📊",
+    page_icon="🔷",
     layout="wide"
 )
 
-st.title("📊 SentiCo — Customer Sentiment Analyzer")
-st.caption("Built by Pablo | Internal analyst tool")
+st.title("🔷 SentiCo — Customer Sentiment Analyzer")
+st.caption("Built by Pablo | Powered by Llama 3 (Groq) | Internal analyst tool")
 
-# ─── Sidebar: API key input ──────────────────────────────────────
+# ─── Sidebar ────────────────────────────────────────────────────
 with st.sidebar:
     st.header("⚙️ Settings")
     api_key = st.text_input(
-        "Anthropic API Key",
+        "Groq API Key",
         type="password",
-        help="Get your key at console.anthropic.com"
+        help="Get your free key at console.groq.com"
     )
     business_name = st.text_input("Business Name", placeholder="e.g. Joe's Tacos")
     platform = st.selectbox(
         "Review Platform",
-        ["Google Reviews", "Yelp", "DoorDash", "Uber Eats", "Instagram", "YouTube", "Other"]
+        ["Google Reviews", "Yelp", "DoorDash", "Uber Eats", "Grubhub", "Instagram", "YouTube", "Other"]
     )
+    
+    st.divider()
+    st.caption("🔒 Powered by Llama 3 via Groq — open source model")
 
 # ─── Input methods ───────────────────────────────────────────────
 st.subheader("Step 1: Load Reviews")
@@ -46,11 +49,9 @@ if input_method == "📁 Upload JSON file (from Outscraper/Apify)":
             if uploaded_file.name.endswith(".json"):
                 data = json.load(uploaded_file)
                 
-                # Handle both list-of-dicts and nested formats
                 if isinstance(data, list):
                     for item in data:
                         if isinstance(item, dict):
-                            # Try common field names from Outscraper/Apify
                             text = (
                                 item.get("review_text") or
                                 item.get("text") or
@@ -64,10 +65,9 @@ if input_method == "📁 Upload JSON file (from Outscraper/Apify)":
                                     "rating": item.get("review_rating") or item.get("rating") or item.get("stars") or "N/A",
                                     "date": item.get("review_datetime_utc") or item.get("date") or "Unknown"
                                 })
-                
+                                
             elif uploaded_file.name.endswith(".csv"):
                 df = pd.read_csv(uploaded_file)
-                # Auto-detect the review column
                 text_col = None
                 for col in ["review_text", "text", "snippet", "body", "comment", "review"]:
                     if col in df.columns:
@@ -87,7 +87,7 @@ if input_method == "📁 Upload JSON file (from Outscraper/Apify)":
             
             if reviews:
                 st.success(f"✅ Loaded {len(reviews)} reviews from file.")
-        
+                
         except Exception as e:
             st.error(f"Could not read file: {e}")
 
@@ -103,37 +103,51 @@ else:
                 reviews.append({"text": line.strip(), "rating": "N/A", "date": "Unknown"})
         st.success(f"✅ Loaded {len(reviews)} reviews from paste.")
 
-# ─── Show preview ────────────────────────────────────────────────
+# ─── Preview ─────────────────────────────────────────────────────
 if reviews:
-    with st.expander(f"Preview first 5 of {len(reviews)} reviews"):
+    with st.expander(f"👀 Preview first 5 of {len(reviews)} reviews"):
         for i, r in enumerate(reviews[:5]):
-            st.write(f"**{i+1}.** {r['text'][:200]}...")
+            st.write(f"**{i+1}.** {r['text'][:200]}")
             st.caption(f"Rating: {r['rating']} | Date: {r['date']}")
 
-# ─── Analyze button ───────────────────────────────────────────────
+# ─── Analyze ─────────────────────────────────────────────────────
 st.subheader("Step 2: Analyze")
 
-if st.button("🔍 Run Sentiment Analysis", disabled=not (reviews and api_key)):
+# Review count warning
+if reviews:
+    if len(reviews) > 100:
+        st.info(f"📋 {len(reviews)} reviews loaded. Analysis will use the first 100 to stay within model limits.")
+    else:
+        st.info(f"📋 {len(reviews)} reviews ready to analyze.")
+
+analyze_btn = st.button(
+    "🔍 Run Sentiment Analysis",
+    disabled=not (reviews and api_key)
+)
+
+if analyze_btn:
     if not api_key:
-        st.error("Please add your Anthropic API key in the sidebar.")
+        st.error("Please add your Groq API key in the sidebar.")
     elif not reviews:
         st.error("Please load some reviews first.")
     else:
-        with st.spinner("Analyzing reviews with Claude... this takes 10–30 seconds."):
+        # Cap at 100 reviews to avoid token limits
+        reviews_to_analyze = reviews[:100]
+        
+        with st.spinner("Analyzing with Llama 3... usually takes 5–15 seconds ⚡"):
             
-            # Build the reviews text block
             review_block = "\n\n".join(
                 [f"Review {i+1} (Rating: {r['rating']}, Date: {r['date']}):\n{r['text']}"
-                 for i, r in enumerate(reviews)]
+                 for i, r in enumerate(reviews_to_analyze)]
             )
             
-            prompt = f"""You are a professional customer sentiment analyst. 
-Analyze the following {len(reviews)} customer reviews for {business_name or 'this business'} from {platform}.
+            prompt = f"""You are a professional customer sentiment analyst.
+Analyze the following {len(reviews_to_analyze)} customer reviews for {business_name or 'this business'} from {platform}.
 
 REVIEWS:
 {review_block}
 
-Return your analysis in this EXACT format with these section headers:
+Return your analysis using EXACTLY these section headers:
 
 ## EXECUTIVE SUMMARY
 2-3 sentences summarizing the overall customer experience.
@@ -141,82 +155,105 @@ Return your analysis in this EXACT format with these section headers:
 ## SENTIMENT BREAKDOWN
 - Overall Sentiment: [Positive / Mixed / Negative] with a score like 7.2/10
 - Positive reviews: [approximate %]
-- Neutral reviews: [approximate %]  
+- Neutral reviews: [approximate %]
 - Negative reviews: [approximate %]
 
 ## TOP PRAISE THEMES
-List the top 3-5 things customers love most, with example phrases.
+List the top 3-5 things customers love most, with example phrases from the reviews.
 
 ## TOP COMPLAINT CLUSTERS
-List the top 3-5 recurring complaints, with example phrases.
+List the top 3-5 recurring complaints, with example phrases from the reviews.
 
 ## NOTABLE KEYWORDS
-List 10-15 words or short phrases that appear frequently.
+List 10-15 words or short phrases that appear frequently across reviews.
 
 ## TIMING PATTERNS
-Note any patterns you can detect in dates or review frequency. If dates are unknown, say so.
+Note any patterns in dates or review frequency. If dates are unknown, say so.
 
 ## RECOMMENDED ACTIONS
-Give 3-5 specific, actionable recommendations the business should take based on these reviews.
+Give 3-5 specific, actionable recommendations this business should act on immediately.
 
 ## CONFIDENCE NOTES
-Note any limitations (small sample size, missing dates, etc.)
+Note any limitations such as small sample size, missing dates, or data gaps.
 """
             
             try:
-                client = anthropic.Anthropic(api_key=api_key)
-                message = client.messages.create(
-                    model="claude-haiku-4-5-20251001",  # Cheapest Claude model
+                client = Groq(api_key=api_key)
+                
+                response = client.chat.completions.create(
+                    model="llama3-70b-8192",
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": "You are a professional customer sentiment analyst. Always respond with structured, actionable business insights."
+                        },
+                        {
+                            "role": "user",
+                            "content": prompt
+                        }
+                    ],
+                    temperature=0.3,
                     max_tokens=2000,
-                    messages=[{"role": "user", "content": prompt}]
                 )
                 
-                analysis = message.content[0].text
+                analysis = response.choices[0].message.content
                 
-                # Store in session state so it doesn't disappear
                 st.session_state["analysis"] = analysis
-                st.session_state["review_count"] = len(reviews)
+                st.session_state["review_count"] = len(reviews_to_analyze)
                 st.session_state["business"] = business_name or "Business"
+                st.session_state["platform"] = platform
                 
             except Exception as e:
-                st.error(f"API error: {e}")
-                st.info("Tip: Double-check your API key at console.anthropic.com")
+                st.error(f"Groq API error: {e}")
+                st.info("Double-check your API key at console.groq.com")
 
-# ─── Display results ──────────────────────────────────────────────
+# ─── Results ─────────────────────────────────────────────────────
 if "analysis" in st.session_state:
     st.divider()
-    st.subheader(f"📋 Analysis Report — {st.session_state['business']}")
-    st.caption(f"Based on {st.session_state['review_count']} reviews from {platform if 'platform' in dir() else 'unknown platform'}")
     
-    # Display the full analysis
+    # Header row
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("Business", st.session_state["business"])
+    with col2:
+        st.metric("Reviews Analyzed", st.session_state["review_count"])
+    with col3:
+        st.metric("Platform", st.session_state["platform"])
+    
+    st.divider()
+    st.subheader("📋 Sentiment Report")
     st.markdown(st.session_state["analysis"])
     
-    # Export button
+    # ─── Export ──────────────────────────────────────────────────
     st.divider()
-    st.subheader("Step 3: Export")
+    st.subheader("Step 3: Export Report")
     
     export_content = f"""# SentiCo Sentiment Report
+
 **Business:** {st.session_state['business']}
+**Platform:** {st.session_state['platform']}
 **Reviews Analyzed:** {st.session_state['review_count']}
-**Platform:** {platform}
+**Model:** Llama 3 70B via Groq
 
 ---
 
 {st.session_state['analysis']}
 
 ---
-*Report generated by SentiCo | Built by Pablo*
+*Report generated by SentiCo | Built by Pablo Nguyen & Michael Joiner*
+*Powered by Llama 3 (open-source) via Groq inference*
 """
     
     st.download_button(
-        label="⬇️ Download Report as Markdown",
+        label="⬇️ Download Report (.md)",
         data=export_content,
-        file_name=f"sentico_report_{st.session_state['business'].replace(' ', '_')}.md",
+        file_name=f"sentico_{st.session_state['business'].replace(' ', '_')}_report.md",
         mime="text/markdown"
     )
 
-elif not (reviews):
+elif not reviews:
     st.info("👆 Upload a file or paste reviews above to get started.")
 
 if not api_key:
-    st.sidebar.warning("⚠️ Add your API key to run analysis.")
+    st.sidebar.warning("⚠️ Add your Groq API key to run analysis.")
+    st.sidebar.markdown("[Get free key →](https://console.groq.com)")
