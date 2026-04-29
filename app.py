@@ -138,8 +138,8 @@ if analyze_btn:
     elif not reviews:
         st.error("Please load some reviews first.")
     else:
-        # Cap at 250 reviews to avoid token limits
-        reviews_to_analyze = reviews[:250]
+        # Cap at 110 reviews to avoid token limits
+        reviews_to_analyze = reviews[:110]
         
         with st.spinner("Analyzing with Llama 3... usually takes 5–15 seconds ⚡"):
             
