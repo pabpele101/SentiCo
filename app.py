@@ -115,10 +115,17 @@ st.subheader("Step 2: Analyze")
 
 # Review count warning
 if reviews:
-    if len(reviews) > 100:
-        st.info(f"📋 {len(reviews)} reviews loaded. Analysis will use the first 100 to stay within model limits.")
-    else:
-        st.info(f"📋 {len(reviews)} reviews ready to analyze.")
+    total_in_file = len(reviews)
+    blank_count = sum(1 for r in reviews if not r["text"].strip())
+    usable = total_in_file - blank_count
+    capped = min(usable, 500)
+
+    st.info(
+        f"📋 **File stats:** {total_in_file} total entries | "
+        f"{blank_count} blank/skipped | "
+        f"{usable} usable reviews | "
+        f"**{capped} will be analyzed**"
+    )
 
 analyze_btn = st.button(
     "🔍 Run Sentiment Analysis",
@@ -131,8 +138,8 @@ if analyze_btn:
     elif not reviews:
         st.error("Please load some reviews first.")
     else:
-        # Cap at 100 reviews to avoid token limits
-        reviews_to_analyze = reviews[:100]
+        # Cap at 250 reviews to avoid token limits
+        reviews_to_analyze = reviews[:250]
         
         with st.spinner("Analyzing with Llama 3... usually takes 5–15 seconds ⚡"):
             
@@ -141,40 +148,85 @@ if analyze_btn:
                  for i, r in enumerate(reviews_to_analyze)]
             )
             
-            prompt = f"""You are a professional customer sentiment analyst.
-Analyze the following {len(reviews_to_analyze)} customer reviews for {business_name or 'this business'} from {platform}.
+            prompt = f"""You are a senior customer sentiment analyst delivering a paid professional insight report.
+            
+Analyze the following {len(reviews_to_analyze)} customer reviews for {business_name or 'this business'} on {platform}.
+
+ANALYSIS RULES — follow these strictly:
+- 1 and 2 star reviews carry more weight for complaint detection
+- 4 and 5 star reviews carry more weight for praise detection
+- Always quote SPECIFIC words and phrases directly from reviews as evidence
+- Never say vague things like "customers like the food" — name the exact item or aspect
+- If the same complaint appears 3 or more times, flag it as a priority issue
+- Write like a consultant delivering a report a business owner is paying for
+- Be direct, specific, and actionable — no filler sentences
 
 REVIEWS:
 {review_block}
 
-Return your analysis using EXACTLY these section headers:
+Return your analysis using EXACTLY these section headers in this exact order:
+
+## HEALTH SCORECARD
+- Overall Sentiment Score: [X.X / 10]
+- Positive: [%] | Neutral: [%] | Negative: [%]
+- Net Promoter Proxy: [% of reviews containing recommend/love/always come back language] vs [% containing warn-away/never again/avoid language]
+- Review Velocity Signal: [Increasing / Stable / Declining / Unable to determine] — one sentence explanation
+- Risk Flag: [🟢 GREEN / 🟡 YELLOW / 🔴 RED] — one sentence justification
 
 ## EXECUTIVE SUMMARY
-2-3 sentences summarizing the overall customer experience.
-
-## SENTIMENT BREAKDOWN
-- Overall Sentiment: [Positive / Mixed / Negative] with a score like 7.2/10
-- Positive reviews: [approximate %]
-- Neutral reviews: [approximate %]
-- Negative reviews: [approximate %]
+3 sentences max. State the overall experience, the single biggest strength, and the most urgent problem this business must address.
 
 ## TOP PRAISE THEMES
-List the top 3-5 things customers love most, with example phrases from the reviews.
+For each theme: name it, explain it specifically, and provide 1-2 direct quote examples from the reviews.
+List top 3-5 themes only. Name specific menu items, staff behaviors, or experiences — never generic statements.
 
 ## TOP COMPLAINT CLUSTERS
-List the top 3-5 recurring complaints, with example phrases from the reviews.
+For each complaint: name it, explain how often it appears, assign severity [Low / Medium / High], and provide 1-2 direct quote examples.
+List top 3-5 clusters only.
+
+## OPERATIONAL DAMAGE REPORT
+Title this: "What is costing this business money right now"
+- Problem 1: [quote example] | Severity: [Low/Med/High] | Primary failure category: [Staff / Kitchen / Platform / Facility / Management] | Suggested fix
+- Problem 2: same format
+- Problem 3: same format
+Focus only on operational issues that directly impact revenue, reputation, or retention.
+
+## COMPETITIVE SIGNAL
+- Competitor mentions: list any competitor names mentioned by reviewers
+- Comparison language: any "better than" or "worse than" phrases found in reviews
+- Platform friction: note complaints specific to delivery experience vs dine-in experience
+- If no competitive signals found, say: "No competitive mentions detected in this dataset."
 
 ## NOTABLE KEYWORDS
-List 10-15 words or short phrases that appear frequently across reviews.
+- Positive keywords: [list 8-10 specific words or short phrases]
+- Negative keywords: [list 5-8 specific words or short phrases]
 
 ## TIMING PATTERNS
-Note any patterns in dates or review frequency. If dates are unknown, say so.
+Analyze the review dates provided and note:
+- Any spike in negative reviews on specific days or time periods
+- Whether complaints cluster around weekends vs weekdays
+- Any trend over time — is sentiment improving or declining
+- If all dates are unknown, state that clearly and skip the pattern analysis
 
 ## RECOMMENDED ACTIONS
-Give 3-5 specific, actionable recommendations this business should act on immediately.
+Format each action exactly like this:
+
+[URGENT — fix within 7 days]
+Action title: specific explanation of what to do, why it matters, and how to do it.
+
+[SHORT-TERM — fix within 30 days]
+Action title: specific explanation of what to do, why it matters, and how to do it.
+
+[STRATEGIC — 60 to 90 day improvement]
+Action title: specific explanation of what to do, why it matters, and how to do it.
+
+[QUICK WIN — low effort, high visibility]
+Action title: specific explanation of what to do, why it matters, and how to do it.
 
 ## CONFIDENCE NOTES
-Note any limitations such as small sample size, missing dates, or data gaps.
+- Sample size: [X reviews — sufficient / borderline / insufficient for strong conclusions]
+- Data quality issues: note any missing dates, blank reviews, or rating gaps
+- Confidence level: [High / Medium / Low] — one sentence explanation
 """
             
             try:
@@ -193,7 +245,7 @@ Note any limitations such as small sample size, missing dates, or data gaps.
                         }
                     ],
                     temperature=0.3,
-                    max_tokens=2000,
+                    max_tokens=4000,
                 )
                 
                 analysis = response.choices[0].message.content
