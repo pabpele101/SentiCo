@@ -181,7 +181,7 @@ Note any limitations such as small sample size, missing dates, or data gaps.
                 client = Groq(api_key=api_key)
                 
                 response = client.chat.completions.create(
-                    model="llama3-70b-8192",
+                    model="llama-3.3-70b-versatile",
                     messages=[
                         {
                             "role": "system",
