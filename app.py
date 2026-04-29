@@ -12,7 +12,7 @@ st.set_page_config(
 )
 
 st.title("🔷 SentiCo — Customer Sentiment Analyzer")
-st.caption("Built by Pablo | Powered by Llama 3 (Groq) | Internal analyst tool")
+st.caption("Built by Pablo Nguyen & Michael Joiner | Powered by Llama 3 (Groq) | Internal analyst tool")
 
 # ─── Sidebar ────────────────────────────────────────────────────
 with st.sidebar:
